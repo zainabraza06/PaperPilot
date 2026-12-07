@@ -213,7 +213,7 @@ class SearchService:
             settings.ranking_strategy,
             f"{settings.ranking_alpha:.3f}",
             settings.embedding_model or "none",
-            settings.summary_model if settings.mistral_api_key else "extractive",
+            self._summarizer.model_id if self._summarizer else "none",
             str(settings.entities_enabled),
         ]
         return "|".join(parts)

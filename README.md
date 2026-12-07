@@ -86,6 +86,7 @@ failing:
 ```bash
 # .env, next to docker-compose.yml
 PAPERPILOT_MISTRAL_API_KEY=      # AI summaries; without it they are extractive
+PAPERPILOT_GEMINI_API_KEY=       # substitute when Mistral is throttled or down
 PAPERPILOT_CROSSREF_MAILTO=      # puts Crossref calls in the faster polite pool
 PAPERPILOT_PUBMED_API_KEY=       # raises NCBI from 3 to 10 requests/second
 ```
@@ -946,7 +947,7 @@ coverage gap is not a prompt problem — it is what a 2–3 sentence budget cost
 - **The corruption set is synthetic.** Real models do not hallucinate by uniformly
   resampling digits; recall on designed cases is an upper bound.
 - **Single provider implemented.** The `LLMProvider` protocol is one method, so
-  adding OpenAI or a local model is a ~40-line adapter, but only Mistral is written.
+  adding OpenAI or a local model is a ~40-line adapter; Mistral and Gemini are written.
 - **n=100 for the live numbers**, one model, one sampling temperature. Enough to settle
   the thresholds and to have overturned the earlier n=20 claim of 100% acceptance; not
   enough to separate two models whose first-attempt rates differ by five points.

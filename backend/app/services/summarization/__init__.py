@@ -3,6 +3,8 @@
 from app.services.summarization.extractive import ExtractiveSummarizer
 from app.services.summarization.grounding import GroundingChecker
 from app.services.summarization.provider import (
+    FallbackProvider,
+    GeminiProvider,
     LLMError,
     LLMProvider,
     LLMQuotaError,
@@ -14,6 +16,8 @@ from app.services.summarization.summarizer import PaperSummarizer
 
 __all__ = [
     "ExtractiveSummarizer",
+    "FallbackProvider",
+    "GeminiProvider",
     "GroundingChecker",
     "LLMError",
     "LLMProvider",

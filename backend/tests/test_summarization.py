@@ -18,6 +18,8 @@ from app.services.summarization.extractive import ExtractiveSummarizer
 from app.services.summarization.grounding import GroundingChecker
 from app.services.summarization.prompts import PROMPT_VERSION
 from app.services.summarization.provider import (
+    FallbackProvider,
+    GeminiProvider,
     LLMQuotaError,
     LLMRateLimitedError,
     LLMUnavailableError,
@@ -517,3 +519,40 @@ async def test_the_provider_strips_markdown_it_was_told_not_to_produce() -> None
     provider = MistralProvider("key")
     assert await provider.complete("s", "u") == "Uses PE2 and PE3 here."
     await provider.aclose()
+
+
+# --- Gemini as the substitute ----------------------------------------------
+
+_MISTRAL_URL = "https://api.mistral.ai/v1/chat/completions"
+_GEMINI_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+)
+_GEMINI_OK = {"candidates": [{"content": {"parts": [{"text": "From Gemini."}]}}]}
+
+
+@respx.mock
+async def test_gemini_sends_the_key_in_a_header_and_reads_the_reply() -> None:
+    route = respx.post(_GEMINI_URL).mock(return_value=httpx.Response(200, json=_GEMINI_OK))
+    provider = GeminiProvider("secret-key")
+    assert await provider.complete("SYS", "USR") == "From Gemini."
+    await provider.aclose()
+
+    request = route.calls[0].request
+    assert request.headers["x-goog-api-key"] == "secret-key"
+    assert "secret-key" not in str(request.url)
+
+
+@respx.mock
+async def test_a_throttled_mistral_hands_over_to_gemini_without_retrying() -> None:
+    mistral = respx.post(_MISTRAL_URL).mock(return_value=httpx.Response(429))
+    respx.post(_GEMINI_URL).mock(return_value=httpx.Response(200, json=_GEMINI_OK))
+    provider = build_provider("mistral", "key", "ministral-8b-latest", gemini_api_key="g")
+
+    assert isinstance(provider, FallbackProvider)
+    assert await provider.complete("s", "u") == "From Gemini."
+    assert mistral.call_count == 1
+
+
+def test_a_gemini_key_alone_is_enough() -> None:
+    provider = build_provider("mistral", None, "ministral-8b-latest", gemini_api_key="g")
+    assert isinstance(provider, GeminiProvider)

@@ -153,7 +153,7 @@ class Settings(BaseSettings):
     summaries_enabled: bool = True
     llm_provider: str = Field(
         default="mistral",
-        description="LLM provider for summaries: mistral | none.",
+        description="LLM provider for summaries: mistral | gemini | none.",
     )
     mistral_api_key: str | None = Field(
         default=None,
@@ -171,6 +171,14 @@ class Settings(BaseSettings):
             "headroom, which covers a full result set without throttling."
         ),
     )
+    gemini_api_key: str | None = Field(
+        default=None,
+        description=(
+            "With llm_provider=mistral, Gemini is the substitute used when "
+            "Mistral is throttled or unavailable."
+        ),
+    )
+    gemini_model: str = "gemini-3.5-flash-lite"
     summary_max_concurrent: int = Field(default=5, ge=1, le=20)
     summary_max_attempts: int = Field(
         default=2, ge=1, le=4, description="Generation attempts before falling back."

@@ -188,7 +188,11 @@ def _build_summarizer(
     if not settings.summaries_enabled:
         return None
     provider = build_provider(
-        settings.llm_provider, settings.mistral_api_key, settings.summary_model
+        settings.llm_provider,
+        settings.mistral_api_key,
+        settings.summary_model,
+        gemini_api_key=settings.gemini_api_key,
+        gemini_model=settings.gemini_model,
     )
     # The support check reuses the embedder that ranking and clustering
     # already loaded rather than adding a second model to the process.
