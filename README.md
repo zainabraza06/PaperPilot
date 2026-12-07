@@ -65,6 +65,27 @@ PaperPilot collapses that into one query, one ranked and deduplicated list.
 
 ---
 
+## Ask these papers, and the research assistant
+
+**Ask these papers (RAG).** Abstracts from the current results are cut into short
+passages, the ones closest to your question are retrieved with the embedder that ranking
+already uses, and the model answers from those alone, citing a source on every sentence.
+Each sentence is then run through the same grounding check as the summaries, against
+only the passages it cites. A sentence that fails, or cites nothing, is removed and
+listed separately.
+
+**Research assistant (agentic).** The model decides what to search, reads the titles that
+came back, and chooses to search again or stop, within a limit of three searches. It then
+answers under the same rules. Progress streams as newline-delimited JSON from
+`POST /api/research`.
+
+Limits worth knowing: the answers rest on abstracts, not full text; the grounding check
+has the blind spots described under summarization; and no quality evaluation like the
+ranking one has been run on these answers yet. Both endpoints share a cap
+(`PAPERPILOT_ASK_REQUESTS_PER_MINUTE`, default 6) because each call spends model quota.
+
+---
+
 ## Quickstart
 
 ### Docker (everything, one command)

@@ -135,10 +135,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a question about retrieved papers
+         * @description Answer from papers the server retrieved itself, never from client-supplied text.
+         */
+        post: operations["ask_api_ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let the research assistant search and answer
+         * @description Stream the agent's progress as newline-delimited JSON.
+         */
+        post: operations["research_api_research_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AnswerClaim
+         * @description One sentence of the answer that survived the grounding check.
+         */
+        AnswerClaim: {
+            /** Text */
+            text: string;
+            /** Citations */
+            citations: number[];
+            /** Cautions */
+            cautions: components["schemas"]["GroundingIssue"][];
+        };
+        /**
+         * AnswerSource
+         * @description One paper the answer was allowed to draw on.
+         */
+        AnswerSource: {
+            /**
+             * Number
+             * @description The number used to cite it in the answer.
+             */
+            number: number;
+            /** Paper Id */
+            paper_id: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /** Year */
+            year: number | null;
+            /**
+             * Passage
+             * @description The retrieved text the model was shown.
+             */
+            passage: string;
+        };
+        /**
+         * AskRequest
+         * @description A question about papers the server has already retrieved.
+         */
+        AskRequest: {
+            /** Question */
+            question: string;
+            /** Paper Ids */
+            paper_ids: string[];
+        };
+        /**
+         * AskResponse
+         * @description A cited answer, or an explanation of why there is none.
+         */
+        AskResponse: {
+            /** Question */
+            question: string;
+            /** Claims */
+            claims: components["schemas"]["AnswerClaim"][];
+            /** Removed */
+            removed: components["schemas"]["RemovedClaim"][];
+            /** Sources */
+            sources: components["schemas"]["AnswerSource"][];
+            /**
+             * Reason
+             * @description Why there is no answer.
+             */
+            reason: string | null;
+            /** Model */
+            model: string | null;
+            /**
+             * Elapsed Ms
+             * @default 0
+             */
+            elapsed_ms: number;
+        };
         /**
          * Author
          * @description A paper author.
@@ -603,6 +715,41 @@ export interface components {
             strategy: string;
         };
         /**
+         * RemovedClaim
+         * @description A sentence the model wrote that the user is not shown as fact.
+         */
+        RemovedClaim: {
+            /** Text */
+            text: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * ResearchEvent
+         * @description One line of the research assistant's progress stream.
+         */
+        ResearchEvent: {
+            type: components["schemas"]["ResearchEventType"];
+            /** Message */
+            message: string;
+            /** Query */
+            query: string | null;
+            answer: components["schemas"]["AskResponse"] | null;
+        };
+        /**
+         * ResearchEventType
+         * @enum {string}
+         */
+        ResearchEventType: "planning" | "searching" | "found" | "answering" | "done" | "error";
+        /**
+         * ResearchRequest
+         * @description A question for the research assistant, which finds its own papers.
+         */
+        ResearchRequest: {
+            /** Question */
+            question: string;
+        };
+        /**
          * SearchRequest
          * @description Inbound search parameters.
          */
@@ -1015,6 +1162,72 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     }[];
+                };
+            };
+        };
+    };
+    ask_api_ask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    research_api_research_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResearchRequest"];
+            };
+        };
+        responses: {
+            /** @description One JSON event per line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchEvent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

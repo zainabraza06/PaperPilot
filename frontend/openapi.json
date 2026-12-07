@@ -299,10 +299,267 @@
           }
         }
       }
+    },
+    "/api/ask": {
+      "post": {
+        "tags": [
+          "ask"
+        ],
+        "summary": "Ask a question about retrieved papers",
+        "description": "Answer from papers the server retrieved itself, never from client-supplied text.",
+        "operationId": "ask_api_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/research": {
+      "post": {
+        "tags": [
+          "ask"
+        ],
+        "summary": "Let the research assistant search and answer",
+        "description": "Stream the agent's progress as newline-delimited JSON.",
+        "operationId": "research_api_research_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "One JSON event per line.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchEvent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AnswerClaim": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "citations": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Citations"
+          },
+          "cautions": {
+            "items": {
+              "$ref": "#/components/schemas/GroundingIssue"
+            },
+            "type": "array",
+            "title": "Cautions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "citations",
+          "cautions"
+        ],
+        "title": "AnswerClaim",
+        "description": "One sentence of the answer that survived the grounding check."
+      },
+      "AnswerSource": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "The number used to cite it in the answer."
+          },
+          "paper_id": {
+            "type": "string",
+            "title": "Paper Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "passage": {
+            "type": "string",
+            "title": "Passage",
+            "description": "The retrieved text the model was shown."
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "paper_id",
+          "title",
+          "url",
+          "year",
+          "passage"
+        ],
+        "title": "AnswerSource",
+        "description": "One paper the answer was allowed to draw on."
+      },
+      "AskRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Question"
+          },
+          "paper_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Paper Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "paper_ids"
+        ],
+        "title": "AskRequest",
+        "description": "A question about papers the server has already retrieved."
+      },
+      "AskResponse": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerClaim"
+            },
+            "type": "array",
+            "title": "Claims"
+          },
+          "removed": {
+            "items": {
+              "$ref": "#/components/schemas/RemovedClaim"
+            },
+            "type": "array",
+            "title": "Removed"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why there is no answer."
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "title": "Elapsed Ms",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "claims",
+          "removed",
+          "sources",
+          "reason",
+          "model",
+          "elapsed_ms"
+        ],
+        "title": "AskResponse",
+        "description": "A cited answer, or an explanation of why there is none."
+      },
       "Author": {
         "properties": {
           "name": {
@@ -1247,6 +1504,94 @@
         ],
         "title": "RelevanceScore",
         "description": "Why a paper ranked where it did.\n\nThe components are kept alongside the combined score, not discarded,\nfor two reasons: the UI shows a breakdown rather than an unexplained\nnumber, and an evaluation run can attribute a ranking change to the\nsignal that caused it."
+      },
+      "RemovedClaim": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "reason"
+        ],
+        "title": "RemovedClaim",
+        "description": "A sentence the model wrote that the user is not shown as fact."
+      },
+      "ResearchEvent": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ResearchEventType"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "message",
+          "query",
+          "answer"
+        ],
+        "title": "ResearchEvent",
+        "description": "One line of the research assistant's progress stream."
+      },
+      "ResearchEventType": {
+        "type": "string",
+        "enum": [
+          "planning",
+          "searching",
+          "found",
+          "answering",
+          "done",
+          "error"
+        ],
+        "title": "ResearchEventType"
+      },
+      "ResearchRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Question"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "ResearchRequest",
+        "description": "A question for the research assistant, which finds its own papers."
       },
       "SearchRequest": {
         "properties": {

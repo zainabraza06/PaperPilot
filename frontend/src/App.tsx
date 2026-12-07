@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { AskPanel } from '@/components/AskPanel'
 import { ClusterTabs } from '@/components/ClusterTabs'
 import { ExportBar } from '@/components/ExportBar'
 import { HistorySidebar } from '@/components/HistorySidebar'
 import { PaperCard } from '@/components/PaperCard'
 import { PaperDetail } from '@/components/PaperDetail'
 import { PipelineStatus } from '@/components/PipelineStatus'
+import { ResearchPanel } from '@/components/ResearchPanel'
 import { SearchBar } from '@/components/SearchBar'
 import { IconButton, cx } from '@/components/primitives'
 import {
@@ -35,6 +37,7 @@ export default function App() {
   const [detail, setDetail] = useState<Paper | null>(null)
   const [formats, setFormats] = useState<ExportFormat[]>(DEFAULT_FORMATS)
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [mode, setMode] = useState<'search' | 'research'>('search')
 
   const onSuccess = useCallback(
     (response: SearchResponse) => {
@@ -71,6 +74,7 @@ export default function App() {
     (query: string) => {
       setQueryInput(query)
       setSidebarOpen(false)
+      setMode('search')
       void run(query)
     },
     [run],
@@ -227,75 +231,115 @@ export default function App() {
           id="results"
           className={cx('min-w-0 flex-1 space-y-4', selected.size > 0 && 'pb-24')}
         >
-          <SearchBar
-            onSearch={handleSearch}
-            busy={state.status === 'searching'}
-            initialValue={queryInput}
-          />
+          <div role="group" aria-label="Mode" className="inline-flex gap-1 rounded-lg bg-sunken p-1">
+            {(
+              [
+                ['search', 'Search'],
+                ['research', 'Research assistant'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={mode === value}
+                onClick={() => setMode(value)}
+                className={cx(
+                  'rounded-md px-3 py-1.5 text-sm font-medium transition',
+                  mode === value
+                    ? 'bg-surface text-strong shadow-subtle'
+                    : 'text-muted hover:text-strong',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
-          {state.status === 'idle' ? <WelcomeState /> : null}
-
-          {state.status === 'searching' ? (
-            <>
-              <SearchingBanner query={state.query} />
-              <ResultSkeleton />
-            </>
-          ) : null}
-
-          {state.status === 'error' ? (
-            <ErrorState
-              error={state.error}
-              onRetry={() => {
-                if (state.status === 'error') void run(state.query)
-              }}
+          {/* Both stay mounted, so switching modes loses neither the results
+              nor a research run in progress. */}
+          <div className={cx(mode !== 'research' && 'hidden')}>
+            <ResearchPanel />
+          </div>
+          <div className={cx('space-y-4', mode !== 'search' && 'hidden')}>
+            <SearchBar
+              onSearch={handleSearch}
+              busy={state.status === 'searching'}
+              initialValue={queryInput}
             />
-          ) : null}
 
-          {response ? (
-            <>
-              <PipelineStatus response={response} />
+            {state.status === 'idle' ? <WelcomeState /> : null}
 
-              {response.papers.length === 0 ? (
-                <EmptyResults
-                  query={response.query.raw}
-                  isIdentifier={response.query.intent === 'identifier'}
-                />
-              ) : (
-                <>
-                  <ClusterTabs
-                    clusters={response.clusters}
-                    total={response.papers.length}
-                    active={activeCluster}
-                    onSelect={setActiveCluster}
+            {state.status === 'searching' ? (
+              <>
+                <SearchingBanner query={state.query} />
+                <ResultSkeleton />
+              </>
+            ) : null}
+
+            {state.status === 'error' ? (
+              <ErrorState
+                error={state.error}
+                onRetry={() => {
+                  if (state.status === 'error') void run(state.query)
+                }}
+              />
+            ) : null}
+
+            {response ? (
+              <>
+                <PipelineStatus response={response} />
+
+                {response.papers.length === 0 ? (
+                  <EmptyResults
+                    query={response.query.raw}
+                    isIdentifier={response.query.intent === 'identifier'}
                   />
+                ) : (
+                  <>
+                    <AskPanel
+                      // A new result set is a new corpus; the old answer is not about it.
+                      key={response.papers.map((paper) => paper.id).join()}
+                      paperIds={response.papers.map((paper) => paper.id)}
+                      onOpenSource={(id) =>
+                        setDetail(response.papers.find((paper) => paper.id === id) ?? null)
+                      }
+                    />
 
-                  {selectionMode ? (
-                    <button
-                      type="button"
-                      onClick={selectAllVisible}
-                      className="rounded-md px-1.5 py-1 text-sm font-medium text-accent-600 transition hover:bg-accent-50"
-                    >
-                      {allVisibleSelected ? 'Deselect' : 'Select'} all {visiblePapers.length} shown
-                    </button>
-                  ) : null}
+                    <ClusterTabs
+                      clusters={response.clusters}
+                      total={response.papers.length}
+                      active={activeCluster}
+                      onSelect={setActiveCluster}
+                    />
 
-                  <div className="results-panel">
-                    {visiblePapers.map((paper, index) => (
-                      <PaperCard
-                        key={paper.id}
-                        rank={index + 1}
-                        paper={paper}
-                        selected={selected.has(paper.id)}
-                        selectionMode={selectionMode}
-                        onToggleSelect={toggleSelect}
-                        onOpen={setDetail}
-                      />
-                    ))}
-                  </div>
-                </>
-              )}
-            </>
-          ) : null}
+                    {selectionMode ? (
+                      <button
+                        type="button"
+                        onClick={selectAllVisible}
+                        className="rounded-md px-1.5 py-1 text-sm font-medium text-accent-600 transition hover:bg-accent-50"
+                      >
+                        {allVisibleSelected ? 'Deselect' : 'Select'} all {visiblePapers.length} shown
+                      </button>
+                    ) : null}
+
+                    <div className="results-panel">
+                      {visiblePapers.map((paper, index) => (
+                        <PaperCard
+                          key={paper.id}
+                          rank={index + 1}
+                          paper={paper}
+                          selected={selected.has(paper.id)}
+                          selectionMode={selectionMode}
+                          onToggleSelect={toggleSelect}
+                          onOpen={setDetail}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </>
+            ) : null}
+          </div>
         </main>
       </div>
 

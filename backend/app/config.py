@@ -179,6 +179,11 @@ class Settings(BaseSettings):
         ),
     )
     gemini_model: str = "gemini-3.5-flash-lite"
+    ask_requests_per_minute: int = Field(
+        default=6,
+        ge=1,
+        description="Cap on questions and research runs, which spend model quota.",
+    )
     summary_max_concurrent: int = Field(default=5, ge=1, le=20)
     summary_max_attempts: int = Field(
         default=2, ge=1, le=4, description="Generation attempts before falling back."

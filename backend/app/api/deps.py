@@ -12,6 +12,7 @@ from typing import Annotated, cast
 from fastapi import Depends, HTTPException, Request, status
 
 from app.config import Settings, get_settings
+from app.services.qa import PaperAnswerer, ResearchAgent
 from app.services.search_service import SearchService
 from app.sources.registry import SourceRegistry
 from app.storage.paper_store import PaperStore
@@ -26,6 +27,14 @@ def get_registry(request: Request) -> SourceRegistry:
 def get_search_service(request: Request) -> SearchService:
     """Read the search service built during application startup."""
     return cast(SearchService, request.app.state.search_service)
+
+
+def get_answerer(request: Request) -> PaperAnswerer:
+    return cast(PaperAnswerer, request.app.state.answerer)
+
+
+def get_research_agent(request: Request) -> ResearchAgent:
+    return cast(ResearchAgent, request.app.state.research_agent)
 
 
 def get_paper_store(request: Request) -> PaperStore:
@@ -46,4 +55,6 @@ def get_paper_store(request: Request) -> PaperStore:
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 RegistryDep = Annotated[SourceRegistry, Depends(get_registry)]
 SearchServiceDep = Annotated[SearchService, Depends(get_search_service)]
+AnswererDep = Annotated[PaperAnswerer, Depends(get_answerer)]
+ResearchAgentDep = Annotated[ResearchAgent, Depends(get_research_agent)]
 PaperStoreDep = Annotated[PaperStore, Depends(get_paper_store)]

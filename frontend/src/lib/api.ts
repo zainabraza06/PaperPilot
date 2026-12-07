@@ -9,9 +9,11 @@
  */
 
 import type {
+  AskResponse,
   ExportFormat,
   HealthResponse,
   ParsedQuery,
+  ResearchEvent,
   SearchResponse,
   SourceName,
 } from '@/types/domain'
@@ -61,6 +63,58 @@ export async function search({
     }),
     ...(signal ? { signal } : {}),
   })
+}
+
+/** Ask a question of papers a search has already returned. */
+export async function ask(
+  question: string,
+  paperIds: string[],
+  signal?: AbortSignal,
+): Promise<AskResponse> {
+  return request<AskResponse>('/api/ask', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, paper_ids: paperIds }),
+    ...(signal ? { signal } : {}),
+  })
+}
+
+/**
+ * Run the research assistant, handing over each step as it happens.
+ *
+ * The response is one JSON event per line. A network chunk can end in the
+ * middle of a line, so the unfinished tail is held for the next one.
+ */
+export async function research(
+  question: string,
+  onEvent: (event: ResearchEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`${BASE}/api/research`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+    ...(signal ? { signal } : {}),
+  }).catch((error: unknown) => {
+    throw toOfflineError(error)
+  })
+
+  if (!response.ok || !response.body) {
+    throw new ApiError(await readErrorMessage(response), response.status)
+  }
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    buffer += value ?? ''
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    for (const line of lines) {
+      if (line.trim()) onEvent(JSON.parse(line) as ResearchEvent)
+    }
+    if (done) return
+  }
 }
 
 /**

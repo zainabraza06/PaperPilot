@@ -13,24 +13,26 @@ done in a worker thread so the event loop is never blocked.
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import export, health, search
+from app.api.routes import ask, export, health, search
 from app.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
 from app.services.enrichment.abstracts import AbstractBackfill
 from app.services.enrichment.clustering import TopicClusterer
 from app.services.enrichment.entities import EntityExtractor, build_entity_extractor
+from app.services.qa import PaperAnswerer, ResearchAgent
 from app.services.ranking.cache import CachedEmbedder
 from app.services.ranking.embeddings import build_embedder
 from app.services.ranking.hybrid import FusionStrategy, HybridRanker
 from app.services.search_service import SearchService
 from app.services.summarization.grounding import GroundingChecker
-from app.services.summarization.provider import build_provider
+from app.services.summarization.provider import LLMProvider, build_provider
 from app.services.summarization.summarizer import PaperSummarizer
 from app.services.summarization.support import SemanticSupportChecker
 from app.sources.registry import SourceRegistry
@@ -58,7 +60,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     extractor = await _build_entity_extractor(settings)
     cache = _build_summary_cache(settings)
-    summarizer = _build_summarizer(settings, cache, embedder)
+    provider = _build_provider(settings)
+    checker = _build_checker(settings, embedder)
+    summarizer = _build_summarizer(settings, cache, provider, checker)
     paper_store = (
         PaperStore(settings.paper_store_path) if settings.paper_store_path else None
     )
@@ -87,6 +91,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         paper_store,
         search_cache,
         backfill,
+    )
+    answerer = PaperAnswerer(provider, embedder, checker)
+    app.state.answerer = answerer
+    app.state.research_agent = ResearchAgent(
+        provider, answerer, app.state.search_service.retrieve
     )
     logger.info(
         "%s started | sources: %s | ranking: %s | entities: %s | clustering: %s "
@@ -173,10 +182,35 @@ def _build_summary_cache(settings: Settings) -> SummaryCache | None:
     return SummaryCache(settings.summary_cache_path)
 
 
+def _build_provider(settings: Settings) -> LLMProvider | None:
+    """The one language model client, shared by summaries, answers and the agent."""
+    return build_provider(
+        settings.llm_provider,
+        settings.mistral_api_key,
+        settings.summary_model,
+        gemini_api_key=settings.gemini_api_key,
+        gemini_model=settings.gemini_model,
+    )
+
+
+def _build_checker(
+    settings: Settings, embedder: CachedEmbedder | None
+) -> GroundingChecker:
+    # The support check reuses the embedder that ranking and clustering
+    # already loaded rather than adding a second model to the process.
+    support = (
+        SemanticSupportChecker(embedder, min_support=settings.grounding_min_support)
+        if embedder is not None and settings.grounding_min_support > 0
+        else None
+    )
+    return GroundingChecker(min_overlap=settings.grounding_min_overlap, support=support)
+
+
 def _build_summarizer(
     settings: Settings,
     cache: SummaryCache | None,
-    embedder: CachedEmbedder | None = None,
+    provider: LLMProvider | None,
+    checker: GroundingChecker,
 ) -> PaperSummarizer | None:
     """Construct the summarizer.
 
@@ -187,25 +221,9 @@ def _build_summarizer(
     """
     if not settings.summaries_enabled:
         return None
-    provider = build_provider(
-        settings.llm_provider,
-        settings.mistral_api_key,
-        settings.summary_model,
-        gemini_api_key=settings.gemini_api_key,
-        gemini_model=settings.gemini_model,
-    )
-    # The support check reuses the embedder that ranking and clustering
-    # already loaded rather than adding a second model to the process.
-    support = (
-        SemanticSupportChecker(embedder, min_support=settings.grounding_min_support)
-        if embedder is not None and settings.grounding_min_support > 0
-        else None
-    )
     return PaperSummarizer(
         provider,
-        checker=GroundingChecker(
-            min_overlap=settings.grounding_min_overlap, support=support
-        ),
+        checker=checker,
         cache=cache,
         max_concurrent=settings.summary_max_concurrent,
         max_attempts=settings.summary_max_attempts,
@@ -224,6 +242,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.llm_request_times = deque[float]()
 
     app.add_middleware(
         CORSMiddleware,
@@ -236,6 +255,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(search.router)
     app.include_router(export.router)
+    app.include_router(ask.router)
     return app
 
 

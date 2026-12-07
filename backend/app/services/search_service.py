@@ -170,6 +170,27 @@ class SearchService:
         await self._cache(key, response)
         return response
 
+    async def retrieve(self, query: str, limit_per_source: int = 8) -> list[Paper]:
+        """Ranked papers without summaries, clusters or entities.
+
+        For the research agent, which needs evidence rather than a results
+        page: summarizing every hit of every search would spend dozens of
+        model calls on text nobody reads.
+        """
+        parsed = parse_query(query)
+        results = await asyncio.gather(
+            *(
+                self._run_source(source, parsed, limit_per_source)
+                for source in self._registry.select(None)
+            )
+        )
+        merged = deduplicate(_interleave(results))
+        backfilled, _ = await self._backfill_abstracts(merged.papers)
+        papers, _ = await self._rank(parsed, backfilled)
+        # Stored so that cited papers can be exported like any other.
+        await self._remember(papers)
+        return papers
+
     async def _backfill_abstracts(
         self, papers: list[Paper]
     ) -> tuple[list[Paper], BackfillReport]:
